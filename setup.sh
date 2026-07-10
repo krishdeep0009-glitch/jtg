@@ -1,8 +1,9 @@
+```bash
 #!/usr/bin/env bash
 
 # ==========================================================
-#                 JTG PREMIUM INSTALLER
-#                 Made by JISHNU
+#               JTG PREMIUM INSTALLER
+#                  Made By JISHNU
 # ==========================================================
 
 set -e
@@ -14,9 +15,11 @@ BLUE='\033[1;34m'
 CYAN='\033[1;36m'
 NC='\033[0m'
 
-clear
+REPO="https://github.com/JishnuTheGamer/Jtg.git"
+DIR="Jtg"
 
 banner() {
+clear
 echo -e "${CYAN}"
 cat << "EOF"
 ╔══════════════════════════════════════════════════════════════════════╗
@@ -27,155 +30,191 @@ EOF
 echo -e "${NC}"
 }
 
+log() {
+    echo -e "${GREEN}[✔]${NC} $1"
+}
+
+warn() {
+    echo -e "${YELLOW}[!]${NC} $1"
+}
+
+error() {
+    echo -e "${RED}[✖]${NC} $1"
+}
+
 system_check() {
 
-echo -e "${BLUE}Checking system...${NC}"
+banner
+
+echo -e "${BLUE}Running System Compatibility Check...${NC}"
 
 if [ "$(id -u)" != "0" ]; then
-    echo -e "${RED}Please run as root.${NC}"
+    error "Please run this installer as root."
     exit 1
 fi
 
 if ! command -v apt >/dev/null 2>&1; then
-    echo -e "${RED}Only Debian/Ubuntu based systems are supported.${NC}"
+    error "Only Debian & Ubuntu are supported."
     exit 1
 fi
 
+OS=$(grep PRETTY_NAME /etc/os-release | cut -d= -f2 | tr -d '"')
 ARCH=$(uname -m)
+RAM=$(free -h | awk '/Mem:/ {print $2}')
+CPU=$(nproc)
 
-echo -e "${GREEN}Operating System : $(grep PRETTY_NAME /etc/os-release | cut -d= -f2 | tr -d '"')${NC}"
-echo -e "${GREEN}Architecture     : $ARCH${NC}"
-echo -e "${GREEN}System Check Passed ✔${NC}"
+log "Operating System : $OS"
+log "Architecture     : $ARCH"
+log "CPU Cores        : $CPU"
+log "Memory           : $RAM"
+
+if grep -qa docker /proc/1/cgroup 2>/dev/null; then
+    warn "Docker Environment Detected"
+fi
+
+if [ -n "$CODESANDBOX_HOST" ]; then
+    warn "CodeSandbox Environment Detected"
+fi
+
+ping -c1 github.com >/dev/null 2>&1 || {
+    error "Internet connection unavailable."
+    exit 1
+}
+
+log "System Check Passed."
 
 sleep 2
+}
 
+install_dependencies() {
+
+echo
+echo -e "${BLUE}Installing Required Dependencies...${NC}"
+
+export DEBIAN_FRONTEND=noninteractive
+
+apt update
+
+PKGS=(
+curl
+wget
+git
+unzip
+zip
+tar
+xz-utils
+nano
+vim
+jq
+screen
+tmux
+htop
+build-essential
+gcc
+g++
+make
+pkg-config
+python3
+python3-pip
+python3-dev
+openssl
+ca-certificates
+apt-transport-https
+software-properties-common
+gnupg
+lsb-release
+)
+
+for pkg in "${PKGS[@]}"
+do
+    if dpkg -s "$pkg" >/dev/null 2>&1; then
+        log "$pkg already installed."
+    else
+        echo "Installing $pkg..."
+        apt install -y "$pkg"
+    fi
+done
+
+log "Dependencies Installed."
+}
+
+install_node() {
+
+echo
+echo -e "${BLUE}Checking Node.js...${NC}"
+
+if command -v node >/dev/null 2>&1; then
+    log "Node.js $(node -v) detected."
+else
+    warn "Installing Node.js 20 LTS..."
+
+    curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+
+    apt install -y nodejs
+
+    log "Node.js Installed."
+fi
+
+if command -v npm >/dev/null 2>&1; then
+    log "NPM $(npm -v)"
+fi
+
+if command -v pm2 >/dev/null 2>&1; then
+    log "PM2 Already Installed."
+else
+    npm install -g pm2
+    log "PM2 Installed."
+fi
 }
 
 install_panel() {
 
 system_check
 
-echo -e "${YELLOW}Updating packages...${NC}"
-apt update -y
+install_dependencies
 
-echo -e "${YELLOW}Installing dependencies...${NC}"
-apt install -y \
-curl \
-git \
-wget \
-unzip \
-build-essential \
-ca-certificates
+install_node
 
-echo -e "${YELLOW}Installing Node.js 20...${NC}"
-curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
-apt install -y nodejs
+echo
+echo -e "${BLUE}Installing JTG Panel...${NC}"
 
-echo -e "${YELLOW}Installing PM2...${NC}"
-npm install -g pm2
+if [ -d "$DIR" ]; then
+    warn "Existing directory found."
+    rm -rf "$DIR"
+fi
 
-echo -e "${YELLOW}Cloning JTG...${NC}"
+git clone "$REPO"
 
-rm -rf Jtg
+cd "$DIR"
 
-git clone https://github.com/JishnuTheGamer/Jtg.git
-
-cd Jtg
-
-echo -e "${YELLOW}Installing Node Modules...${NC}"
+echo
+echo "Installing Node Modules..."
 npm install
 
-echo -e "${YELLOW}Creating Admin User...${NC}"
+echo
+echo "Creating Administrator..."
 npm run createuser
 
-echo -e "${YELLOW}Building Panel...${NC}"
+echo
+echo "Building Production..."
 npm run build
 
-echo -e "${YELLOW}Starting Panel...${NC}"
+echo
+echo "Starting Panel..."
 pm2 start ecosystem.config.cjs
+
 pm2 save
 
 echo
-echo -e "${GREEN}=========================================${NC}"
-echo -e "${GREEN}JTG PANEL INSTALLED SUCCESSFULLY!${NC}"
-echo -e "${GREEN}=========================================${NC}"
+log "Panel Installed Successfully."
+
+echo
+echo "Useful Commands"
+echo "------------------------------"
+echo "pm2 status"
+echo "pm2 logs"
+echo "pm2 restart all"
+echo "pm2 stop all"
 
 }
-
-install_cloudflare() {
-
-system_check
-
-echo -e "${YELLOW}Installing Cloudflare Tunnel...${NC}"
-
-curl -fsSL https://pkg.cloudflare.com/install.sh | bash
-
-apt install -y cloudflared
-
-echo
-echo -e "${GREEN}Cloudflared Installed Successfully.${NC}"
-echo
-echo "Login using:"
-echo
-echo "cloudflared tunnel login"
-echo
-
-}
-
-restart_panel() {
-
-echo
-echo -e "${YELLOW}Restarting Panel...${NC}"
-pm2 restart all
-pm2 save
-
-echo
-echo -e "${GREEN}Panel Restarted Successfully.${NC}"
-
-}
-
-while true
-do
-
-clear
-
-banner
-
-echo "1) Install JTG Panel"
-echo "2) Install Cloudflare Tunnel"
-echo "3) Restart Panel"
-echo "4) Exit"
-
-echo
-read -p "Select Option [1-4]: " option
-
-case $option in
-
-1)
-install_panel
-read -p "Press Enter..."
-;;
-
-2)
-install_cloudflare
-read -p "Press Enter..."
-;;
-
-3)
-restart_panel
-read -p "Press Enter..."
-;;
-
-4)
-clear
-exit
-;;
-
-*)
-echo "Invalid Option"
-sleep 2
-;;
-
-esac
-
-done
+```
