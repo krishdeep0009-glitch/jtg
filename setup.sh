@@ -218,3 +218,137 @@ echo "pm2 stop all"
 
 }
 ```
+```bash
+install_cloudflare() {
+
+echo
+echo -e "${BLUE}Installing Cloudflare Tunnel...${NC}"
+
+if command -v cloudflared >/dev/null 2>&1; then
+    log "Cloudflared is already installed."
+else
+    curl -fsSL https://pkg.cloudflare.com/install.sh | bash
+    apt update
+    apt install -y cloudflared
+    log "Cloudflared installed successfully."
+fi
+
+echo
+echo "=========================================="
+echo "Run the following command to authenticate:"
+echo
+echo "cloudflared tunnel login"
+echo
+echo "After authentication you can create a"
+echo "tunnel and point it to your panel."
+echo "=========================================="
+
+}
+
+restart_panel() {
+
+echo
+echo -e "${BLUE}Restarting Panel...${NC}"
+
+if command -v pm2 >/dev/null 2>&1; then
+    pm2 restart all
+    pm2 save
+    log "Panel restarted successfully."
+else
+    error "PM2 is not installed."
+fi
+
+}
+
+pause() {
+
+echo
+read -p "Press ENTER to continue..."
+
+}
+
+show_menu() {
+
+banner
+
+echo "1) 🚀 Install JTG Panel"
+echo "2) ☁ Install Cloudflare Tunnel"
+echo "3) 🔄 Restart Panel"
+echo "4) 📊 Panel Status"
+echo "5) 📜 Panel Logs"
+echo "6) ❌ Exit"
+
+echo
+
+}
+
+while true
+do
+
+show_menu
+
+read -p "Select Option [1-6]: " option
+
+case $option in
+
+1)
+install_panel
+pause
+;;
+
+2)
+install_cloudflare
+pause
+;;
+
+3)
+restart_panel
+pause
+;;
+
+4)
+
+if command -v pm2 >/dev/null 2>&1; then
+    pm2 status
+else
+    error "PM2 is not installed."
+fi
+
+pause
+;;
+
+5)
+
+if command -v pm2 >/dev/null 2>&1; then
+    pm2 logs --lines 50
+else
+    error "PM2 is not installed."
+fi
+
+pause
+;;
+
+6)
+
+clear
+
+echo
+echo "Thank you for using JTG Premium Installer."
+echo "Made By JISHNU"
+echo
+
+exit 0
+;;
+
+*)
+
+error "Invalid option."
+
+sleep 2
+
+;;
+
+esac
+
+done
+```
