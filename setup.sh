@@ -1,102 +1,78 @@
-```bash
 #!/usr/bin/env bash
-
 set -e
 
 REPO="https://github.com/krishdeep0009-glitch/jtg.git"
 DIR="jtg"
 
+banner() {
 clear
+cat <<'EOF'
+========================================
+      JTG PANEL INSTALLER v1.0
+========================================
+1) Install JTG Panel
+2) Install Cloudflare Tunnel
+3) Restart Panel
+4) Exit
+EOF
+}
 
-echo "========================================"
-echo "      JTG PANEL INSTALLER v1.0"
-echo "========================================"
-echo
-echo "1) Install JTG Panel"
-echo "2) Install Cloudflare Tunnel"
-echo "3) Restart Panel"
-echo "4) Exit"
-echo
-
-read -p "Select Option [1-4]: " option
-
-case "$option" in
-
-1)
-
-echo "Updating packages..."
+install_panel() {
+echo "[*] Updating packages..."
 apt update
-apt upgrade -y
-
-echo "Installing dependencies..."
 apt install -y sudo git curl wget unzip zip nano vim
 
-echo "Installing Node.js 20..."
-curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
-apt install -y nodejs
+if ! command -v node >/dev/null 2>&1; then
+  curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
+  apt install -y nodejs
+fi
 
-echo "Installing PM2..."
-npm install -g pm2
+if ! command -v pm2 >/dev/null 2>&1; then
+  npm install -g pm2
+fi
 
-echo "Downloading JTG..."
-rm -rf "$DIR"
+if [ -d "$DIR/.git" ]; then
+  cd "$DIR"
+  git pull
+else
+  git clone "$REPO" "$DIR"
+  cd "$DIR"
+fi
 
-git clone "$REPO" "$DIR"
-
-cd "$DIR"
-
-echo "Installing NPM packages..."
 npm install
-
-echo "Creating admin user..."
 npm run createuser
-
-echo "Building panel..."
 npm run build
-
-echo "Starting panel..."
-pm2 start ecosystem.config.cjs
+pm2 start ecosystem.config.cjs || pm2 restart ecosystem.config.cjs
 pm2 save
-pm2 startup
 
 echo
-echo "========================================"
-echo "JTG PANEL INSTALLED SUCCESSFULLY!"
-echo "========================================"
-;;
+echo "Panel installed successfully."
+}
 
-2)
-
-echo "Installing Cloudflare Tunnel..."
-
-curl -fsSL https://pkg.cloudflare.com/install.sh | bash
-
+install_cloudflare() {
+apt update
+apt install -y curl gpg
+mkdir -p --mode=0755 /usr/share/keyrings
+curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg | gpg --dearmor -o /usr/share/keyrings/cloudflare-main.gpg
+echo "deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main" >/etc/apt/sources.list.d/cloudflared.list
 apt update
 apt install -y cloudflared
+echo "Run: cloudflared tunnel login"
+}
 
-echo
-echo "Run:"
-echo "cloudflared tunnel login"
-;;
-
-3)
-
+restart_panel() {
 pm2 restart all
 pm2 save
+}
 
-echo "Panel restarted successfully."
-;;
-
-4)
-
-echo "Goodbye!"
-exit 0
-;;
-
-*)
-
-echo "Invalid option."
-;;
-
+while true; do
+banner
+read -rp "Select Option [1-4]: " opt
+case "$opt" in
+1) install_panel; read -rp "Press Enter..." ;;
+2) install_cloudflare; read -rp "Press Enter..." ;;
+3) restart_panel; read -rp "Press Enter..." ;;
+4) exit 0 ;;
+*) echo "Invalid option"; sleep 1 ;;
 esac
-```
+done
